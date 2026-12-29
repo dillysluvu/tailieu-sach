@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unzipSync } from 'fflate'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDict, PDFDocument, PDFName } from 'pdf-lib'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const fixture = (name) => join(root, 'tests', 'fixtures', name)
@@ -43,6 +43,17 @@ const check = (name, ok, detail = '') => {
   if (!ok) process.exitCode = 1
 }
 const pagesOf = async (path) => (await PDFDocument.load(readFileSync(path))).getPageCount()
+const imagesOf = async (path) => {
+  const doc = await PDFDocument.load(readFileSync(path))
+  const imageName = PDFName.of('Image')
+  const subtypeName = PDFName.of('Subtype')
+  let count = 0
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    const dict = obj instanceof PDFDict ? obj : obj?.dict
+    if (dict instanceof PDFDict && dict.get(subtypeName) === imageName) count += 1
+  }
+  return count
+}
 
 try {
   // ---------- Desktop ----------
@@ -191,6 +202,8 @@ try {
   await page.getByRole('tab', { name: /Chỉnh trang/ }).click()
   await page.locator('#panel-edit input[type=file]').first().setInputFiles(fixture('a.pdf'))
   await page.locator('#panel-edit').getByRole('button', { name: 'Xoay & Tải PDF' }).waitFor({ timeout: 20000 })
+  // Góc xoay mặc định là 0 → phải chọn góc trước khi xuất.
+  await page.locator('#panel-edit').getByRole('button', { name: '90° phải' }).click()
   const [rotateDownload] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('#panel-edit').getByRole('button', { name: 'Xoay & Tải PDF' }).click(),
@@ -256,6 +269,64 @@ try {
   ])
   await metaDownload.saveAs(join(output, 'cleaned-meta.pdf'))
   check('edit pdf clean metadata exports 6 pages', (await pagesOf(join(output, 'cleaned-meta.pdf'))) === 6)
+
+  // ---------- Signature & stamp ----------
+  await page.locator('#panel-edit').getByRole('radio', { name: 'Chữ ký & dấu' }).click()
+  const sigCanvas = page.locator('#panel-edit canvas[aria-label="Khung vẽ chữ ký"]')
+  await sigCanvas.waitFor({ timeout: 5000 })
+  check('signature tool shows draw pad', await sigCanvas.isVisible())
+  const sigButton = page.locator('#panel-edit').getByRole('button', { name: 'Chèn chữ ký & Tải PDF' })
+  check('signature export disabled before signing', await sigButton.isDisabled())
+  const sigBox = await sigCanvas.boundingBox()
+  await page.mouse.move(sigBox.x + sigBox.width * 0.25, sigBox.y + sigBox.height * 0.5)
+  await page.mouse.down()
+  await page.mouse.move(sigBox.x + sigBox.width * 0.45, sigBox.y + sigBox.height * 0.3, { steps: 6 })
+  await page.mouse.move(sigBox.x + sigBox.width * 0.7, sigBox.y + sigBox.height * 0.65, { steps: 6 })
+  await page.mouse.up()
+  const [sigDownload] = await Promise.all([page.waitForEvent('download'), sigButton.click()])
+  const sigPath = join(output, 'signed-draw.pdf')
+  await sigDownload.saveAs(sigPath)
+  check(
+    'signature draw embeds image on last page only',
+    (await pagesOf(sigPath)) === 6 && (await imagesOf(sigPath)) > 0,
+    `pages=${await pagesOf(sigPath)} images=${await imagesOf(sigPath)}`,
+  )
+
+  await page.locator('#panel-edit').getByRole('radio', { name: /Gõ chữ/ }).click()
+  await page.locator('#panel-edit').getByPlaceholder('Ví dụ: Nguyễn Văn A').fill('Nguyễn Văn A')
+  await page.locator('#panel-edit img[alt="Xem trước chữ ký gõ"]').waitFor({ timeout: 5000 })
+  await page.locator('#panel-edit').getByPlaceholder('Để trống = tất cả · vd: cuối, 1-2').fill('1-2')
+  const [typedDownload] = await Promise.all([page.waitForEvent('download'), sigButton.click()])
+  const typedPath = join(output, 'signed-typed.pdf')
+  await typedDownload.saveAs(typedPath)
+  check(
+    'typed Vietnamese signature embeds image on selected pages',
+    (await pagesOf(typedPath)) === 6 && (await imagesOf(typedPath)) > 0,
+  )
+
+  await page.locator('#panel-edit').getByRole('radio', { name: /Ảnh dấu/ }).click()
+  await page.locator('#panel-edit input[type=file][accept*="image"]').setInputFiles(fixture('photo.png'))
+  await page.locator('#panel-edit img[alt="Xem trước ảnh dấu"]').waitFor({ timeout: 5000 })
+  await page.locator('#panel-edit').getByRole('radio', { name: 'Chính giữa' }).click()
+  const [stampDownload] = await Promise.all([page.waitForEvent('download'), sigButton.click()])
+  const stampPath = join(output, 'stamped.pdf')
+  await stampDownload.saveAs(stampPath)
+  check('image stamp exports 6 pages with embedded image', (await pagesOf(stampPath)) === 6 && (await imagesOf(stampPath)) > 0)
+
+  // ---------- Header & footer ----------
+  await page.locator('#panel-edit').getByRole('radio', { name: 'Đầu & chân trang' }).click()
+  const hfButton = page.locator('#panel-edit').getByRole('button', { name: 'Chèn đầu/chân & Tải PDF' })
+  check('header/footer export disabled when empty', await hfButton.isDisabled())
+  await page.locator('#panel-edit').getByLabel('Trên giữa').fill('Đề kiểm tra {n}/{N}')
+  await page.locator('#panel-edit').getByLabel('Dưới phải').fill('Ngày {ngay}')
+  const [hfDownload] = await Promise.all([page.waitForEvent('download'), hfButton.click()])
+  const hfPath = join(output, 'header-footer.pdf')
+  await hfDownload.saveAs(hfPath)
+  check(
+    'header/footer Vietnamese text exports 6 pages with images',
+    (await pagesOf(hfPath)) === 6 && (await imagesOf(hfPath)) > 0,
+    `pages=${await pagesOf(hfPath)} images=${await imagesOf(hfPath)}`,
+  )
 
   // ---------- PDF -> Images (.zip) ----------
   await page.getByRole('tab', { name: /PDF → Ảnh/ }).click()

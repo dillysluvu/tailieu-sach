@@ -39,10 +39,10 @@
   --color-danger: var(--danger);
   --color-success: var(--success);
 
-  --radius-control: 10px;
-  --radius-card: 14px;
-  --radius-dropzone: 16px;
-  --radius-window: 20px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-dropzone: 10px;
+  --radius-window: 10px;
 
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -50,16 +50,17 @@
 @layer base {
   :root {
     color-scheme: light;
-    --bg: #e8e8ed;
-    --sidebar: #f2f2f6;
+    /* Bảng màu Apple: nền xám nhạt, bề mặt trắng, nhấn xanh hệ thống. */
+    --bg: #f5f5f7;
+    --sidebar: #f2f2f7;
     --surface: #ffffff;
-    --group: #f7f7fa;
+    --group: #f5f5f7;
     --surface-hover: rgba(0, 0, 0, 0.05);
     --text: #1d1d1f;
     --muted: #6e6e73;
     --faint: #86868b;
-    --line: rgba(0, 0, 0, 0.09);
-    --line-strong: rgba(0, 0, 0, 0.18);
+    --line: rgba(0, 0, 0, 0.10);
+    --line-strong: rgba(0, 0, 0, 0.22);
     --accent: #0071e3;
     --accent-hover: #0077ed;
     --accent-soft: rgba(0, 113, 227, 0.12);
@@ -68,20 +69,23 @@
     --glow: rgba(0, 113, 227, 0.08);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 30px -12px rgba(0, 0, 0, 0.12);
     --window-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07), 0 28px 72px -20px rgba(0, 0, 0, 0.22), 0 6px 20px -6px rgba(0, 0, 0, 0.08);
+    --canvas: #f5f5f7;
+    --canvas-dot: rgba(0, 0, 0, 0.10);
+    --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px -10px rgba(0, 0, 0, 0.14);
   }
 
   .dark {
     color-scheme: dark;
-    --bg: #0c0c0e;
-    --sidebar: #1b1b1f;
-    --surface: #141417;
-    --group: #1d1d22;
-    --surface-hover: rgba(255, 255, 255, 0.075);
+    --bg: #000000;
+    --sidebar: #1c1c1e;
+    --surface: #1c1c1e;
+    --group: #2c2c2e;
+    --surface-hover: rgba(255, 255, 255, 0.08);
     --text: #f5f5f7;
     --muted: #a1a1a6;
     --faint: #7c7c82;
-    --line: rgba(255, 255, 255, 0.10);
-    --line-strong: rgba(255, 255, 255, 0.20);
+    --line: rgba(255, 255, 255, 0.12);
+    --line-strong: rgba(255, 255, 255, 0.24);
     --accent: #2997ff;
     --accent-hover: #47a6ff;
     --accent-soft: rgba(41, 151, 255, 0.18);
@@ -90,6 +94,9 @@
     --glow: rgba(41, 151, 255, 0.10);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -18px rgba(0, 0, 0, 0.72);
     --window-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 32px 84px -20px rgba(0, 0, 0, 0.85), 0 8px 24px -6px rgba(0, 0, 0, 0.55);
+    --canvas: #000000;
+    --canvas-dot: rgba(255, 255, 255, 0.10);
+    --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 28px -12px rgba(0, 0, 0, 0.8);
   }
 
   html {
@@ -100,11 +107,7 @@
   body {
     margin: 0;
     min-height: 100dvh;
-    background:
-      radial-gradient(960px 440px at 18% -10%, var(--glow), transparent 68%),
-      radial-gradient(880px 420px at 85% -12%, var(--glow), transparent 72%),
-      var(--bg);
-    background-attachment: fixed;
+    background-color: var(--canvas);
     color: var(--text);
     font-family: var(--font-sans);
     font-size: 14px;
@@ -166,6 +169,22 @@
   background: var(--surface);
 }
 
+/* Panel nổi kiểu Figma: bề mặt riêng, viền mảnh, bóng nhẹ. */
+.figma-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--panel-shadow);
+}
+
+/* Khung ứng dụng trên desktop theo tỉ lệ 16:9 (bề rộng suy ra từ chiều cao khả dụng). */
+@media (min-width: 768px) {
+  .app-frame {
+    /* Bề rộng <main> = bề rộng khung + 2 * px-6 (3rem); khung cao 100dvh - 2 * py-5 (2.5rem). */
+    max-width: calc((100dvh - 2.5rem) * 16 / 9 + 3rem);
+  }
+}
+
 @media (min-width: 768px) {
   .mac-window {
     border-radius: var(--radius-window);
@@ -180,8 +199,18 @@
 
 .mac-sidebar {
   background: var(--sidebar);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  /* Chrome tối kiểu Figma: chữ và đường kẻ sáng trong sidebar. */
+  --text: #f0f0f0;
+  --muted: #a8a8a8;
+  --faint: #7a7a7a;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.26);
+  --surface: #2c2c2c;
+  --surface-hover: rgba(255, 255, 255, 0.09);
+  --group: #2a2a2a;
+  --accent-soft: rgba(13, 153, 255, 0.24);
+  --accent: #0d99ff;
+  color: var(--text);
 }
 
 .kbd-cap {
@@ -205,34 +234,30 @@
   justify-content: center;
   gap: 8px;
   border: 1px solid transparent;
-  border-radius: 9999px;
+  border-radius: var(--radius-control);
   background: var(--accent);
-  padding: 0 22px;
+  padding: 0 16px;
   color: #ffffff;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: -0.01em;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 12px -4px rgba(0, 113, 227, 0.45);
-  transition: background 140ms var(--ease-out), transform 120ms var(--ease-out), box-shadow 140ms var(--ease-out), opacity 120ms var(--ease-out);
+  transition: background 120ms var(--ease-out), opacity 120ms var(--ease-out);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
-  transform: translateY(-0.5px);
 }
 
 .btn-primary:active:not(:disabled) {
-  transform: scale(0.985);
+  background: var(--accent-hover);
 }
 
 .btn-primary:disabled {
   background: var(--surface-hover);
   border-color: var(--line);
   color: var(--faint);
-  box-shadow: none;
   cursor: not-allowed;
-  transform: none;
 }
 
 .btn-ghost {

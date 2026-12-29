@@ -16,6 +16,7 @@ import {
 import type { IncomingFiles } from '../types'
 import { Dropzone } from './Dropzone'
 import { ExportOptions } from './ExportOptions'
+import { PdfStage } from './PdfStage'
 import { RangeInputs } from './RangeInputs'
 import { StickyActionBar } from './StickyActionBar'
 import { StatusLine } from './StatusLine'
@@ -42,6 +43,7 @@ export function PdfToImagesPanel({ incoming, onFiles, active, exportRef }: Props
   const [file, setFile] = useState<File | null>(null)
   const [bytes, setBytes] = useState<Uint8Array | null>(null)
   const [pageCount, setPageCount] = useState(0)
+  const [viewPage, setViewPage] = useState(1)
   const [from, setFrom] = useState(1)
   const [to, setTo] = useState(1)
   const [filename, setFilename] = useState('')
@@ -155,6 +157,7 @@ export function PdfToImagesPanel({ incoming, onFiles, active, exportRef }: Props
         onFiles={onFiles}
         busy={busy}
         compact={Boolean(file)}
+        steps={['Chọn PDF', 'Chọn trang & độ nét', 'Tải ảnh JPG/PNG']}
       />
 
       {bytes && file && (
@@ -176,7 +179,27 @@ export function PdfToImagesPanel({ incoming, onFiles, active, exportRef }: Props
             </button>
           </div>
 
-          <div className="mt-5 space-y-5">
+          <div className="mt-5 grid gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_340px] md:pb-28">
+            <div className="min-w-0">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Xem trước trang</p>
+              <PdfStage bytes={bytes} page={viewPage} className="w-full" onPageChange={setViewPage} />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setViewPage(n)}
+                    className={`h-11 min-w-11 rounded-control border px-2 text-[11px] tabular transition-colors ${
+                      viewPage === n ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line bg-surface text-muted hover:text-text'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-5">
             <div>
               <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Khoảng trang muốn lấy</p>
               <RangeInputs
@@ -243,7 +266,6 @@ export function PdfToImagesPanel({ incoming, onFiles, active, exportRef }: Props
                 </div>
               </div>
             </div>
-          </div>
 
           <ExportOptions
             filename={filename}
@@ -252,6 +274,8 @@ export function PdfToImagesPanel({ incoming, onFiles, active, exportRef }: Props
             onPreset={setPreset}
             extension={selectedPages.length > 1 ? 'zip' : format === 'png' ? 'png' : 'jpg'}
           />
+            </div>
+          </div>
 
           <StickyActionBar
             busy={busy}

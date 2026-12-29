@@ -190,6 +190,37 @@ function renderOmmlNode(node: Element): string {
       return `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 2px;"><span style="font-size:0.7em;">${limHtml}</span><span>${base}</span></span>`
     }
 
+    case 'mover':
+    case 'munder':
+    case 'munderover': {
+      const e = childByLocalName(node, 'e')
+      const base = e ? renderOmmlChildren(e) : ''
+      const sub = childByLocalName(node, 'sub')
+      const sup = childByLocalName(node, 'sup')
+      const subHtml = sub ? renderOmmlChildren(sub) : ''
+      const supHtml = sup ? renderOmmlChildren(sup) : ''
+      if (node.localName === 'mover') {
+        return `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 1px;"><span style="font-size:0.75em;line-height:1;">${supHtml}</span><span>${base}</span></span>`
+      }
+      if (node.localName === 'munder') {
+        return `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 1px;"><span>${base}</span><span style="font-size:0.75em;line-height:1;">${subHtml}</span></span>`
+      }
+      return `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 1px;"><span style="font-size:0.75em;line-height:1;">${supHtml}</span><span>${base}</span><span style="font-size:0.75em;line-height:1;">${subHtml}</span></span>`
+    }
+
+    case 'groupChr': {
+      const pr = childByLocalName(node, 'groupChrPr')
+      const chr = attrVal(pr ? childByLocalName(pr, 'chr') : null) || '⏟'
+      const pos = attrVal(pr ? childByLocalName(pr, 'pos') : null) || 'bot'
+      const e = childByLocalName(node, 'e')
+      const body = e ? renderOmmlChildren(e) : ''
+      const mark = `<span style="line-height:0.9;">${escapeHtml(chr)}</span>`
+      if (pos === 'top') {
+        return `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 1px;">${mark}<span>${body}</span></span>`
+      }
+      return `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 1px;"><span>${body}</span>${mark}</span>`
+    }
+
     case 'func': {
       const fname = childByLocalName(node, 'fName')
       const e = childByLocalName(node, 'e')

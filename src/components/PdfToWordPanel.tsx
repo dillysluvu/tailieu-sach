@@ -19,6 +19,7 @@ import {
 import type { IncomingFiles } from '../types'
 import { Dropzone } from './Dropzone'
 import { PdfPreviewModal } from './PdfPreviewModal'
+import { PdfStage } from './PdfStage'
 import { RangeInputs } from './RangeInputs'
 import { StickyActionBar } from './StickyActionBar'
 import { StatusLine } from './StatusLine'
@@ -45,10 +46,12 @@ export function PdfToWordPanel({ incoming, onFiles, active, exportRef }: Props) 
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null)
   const [imageFiles, setImageFiles] = useState<File[]>([])
   const [pageCount, setPageCount] = useState(0)
+  const [viewPage, setViewPage] = useState(1)
   const [from, setFrom] = useState(1)
   const [to, setTo] = useState(1)
   const [mode, setMode] = useState<ConvertMode>('ai')
   const [modeTouched, setModeTouched] = useState(false)
+  const [ocrScan, setOcrScan] = useState(true)
   const [subject, setSubject] = useState<SubjectPreset>('math')
   const [filename, setFilename] = useState('')
   const [aiStatus, setAiStatus] = useState<AiServerStatus>({ aiConfigured: false, pinRequired: false })
@@ -192,7 +195,7 @@ export function PdfToWordPanel({ incoming, onFiles, active, exportRef }: Props) 
               geminiKey: geminiKey.trim() || undefined,
               onProgress: setMessage,
             })
-          : await convertOfflineToDocx(pdfBytes!, pages, setMessage)
+          : await convertOfflineToDocx(pdfBytes!, pages, setMessage, { ocr: ocrScan, ocrLang: 'vie+eng' })
 
       setResult(converted)
       setEditedMarkdown(converted.markdown)
@@ -205,6 +208,7 @@ export function PdfToWordPanel({ incoming, onFiles, active, exportRef }: Props) 
     isPhotoSource,
     issue,
     mode,
+    ocrScan,
     outName,
     pages,
     pdfBytes,
@@ -268,6 +272,7 @@ export function PdfToWordPanel({ incoming, onFiles, active, exportRef }: Props) 
         onFiles={onFiles}
         busy={busy}
         compact={hasSource}
+        steps={['Chọn PDF hoặc ảnh', 'Chọn chế độ AI / trên máy', 'Tải file .docx']}
       />
 
       {hasSource && (
@@ -298,7 +303,29 @@ export function PdfToWordPanel({ incoming, onFiles, active, exportRef }: Props) 
             </div>
           </div>
 
-          <div className="mt-5 space-y-5">
+          <div className="mt-5 grid gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_340px] md:pb-28">
+            {pdfBytes && (
+              <div className="min-w-0">
+                <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Xem trước trang</p>
+                <PdfStage bytes={pdfBytes} page={viewPage} className="w-full" onPageChange={setViewPage} />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setViewPage(n)}
+                      className={`h-11 min-w-11 rounded-control border px-2 text-[11px] tabular transition-colors ${
+                        viewPage === n ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line bg-surface text-muted hover:text-text'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="min-w-0 space-y-5">
             <div>
               <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Chế độ chuyển đổi</p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Chế độ chuyển sang Word">
@@ -348,6 +375,23 @@ export function PdfToWordPanel({ incoming, onFiles, active, exportRef }: Props) 
               </div>
             </div>
 
+            {mode === 'offline' && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-card border border-line bg-group px-3 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={ocrScan}
+                  onChange={(e) => setOcrScan(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                />
+                <span>
+                  <span className="block text-[12px] font-semibold text-text">Nhận diện chữ trang scan (OCR trên máy)</span>
+                  <span className="mt-0.5 block text-[11px] text-muted">
+                    Trang không có lớp chữ sẽ được OCR tiếng Việt/Anh ngay trong trình duyệt, không gửi ảnh đi đâu. Lần đầu tải gói nhận diện (~4 MB).
+                  </span>
+                </span>
+              </label>
+            )}
+
             {mode === 'ai' && (
               <div className="space-y-3">
                 <div>
@@ -375,6 +419,10 @@ export function PdfToWordPanel({ incoming, onFiles, active, exportRef }: Props) 
                       )
                     })}
                   </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-muted">
+                    Hình vẽ minh họa trong đề được ghi chú <em>(Hình vẽ — xem trang PDF gốc)</em> trong Word; công thức
+                    Toán, vectơ và bảng biểu được giữ ở dạng sửa được.
+                  </p>
                 </div>
 
                 {aiStatus.pinRequired && (
@@ -468,6 +516,7 @@ export function PdfToWordPanel({ incoming, onFiles, active, exportRef }: Props) 
                 <span className="ml-2 shrink-0 text-[11px] text-faint">.docx</span>
               </div>
             </label>
+            </div>
           </div>
 
           <StickyActionBar

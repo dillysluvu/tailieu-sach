@@ -57,7 +57,7 @@ export function PdfRowItem({
         over ? 'bg-accent-soft ring-2 ring-accent/40' : ''
       }`}
     >
-      <div className="flex flex-wrap items-center gap-2 md:flex-nowrap md:gap-3">
+      <div className="flex flex-wrap items-center gap-2 md:gap-2.5">
         <span
           draggable
           title="Kéo để đổi thứ tự"
@@ -85,7 +85,7 @@ export function PdfRowItem({
           </div>
         </div>
 
-        <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:flex-nowrap md:justify-end">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 md:justify-end">
           <RangeInputs
             from={row.from}
             to={row.to}

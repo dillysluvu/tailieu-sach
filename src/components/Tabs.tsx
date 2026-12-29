@@ -1,4 +1,4 @@
-import { Fragment, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { TAB_LIST } from '../lib/tabs'
 import type { TabKey } from '../types'
 
@@ -60,6 +60,10 @@ const TAB_ICONS: Record<TabKey, ReactNode> = {
   ),
 }
 
+/**
+ * Thanh tab ngang: mỗi công cụ là một tab có icon + nhãn, tab đang chọn có
+ * gạch chân màu nhấn. Cuộn ngang được trên màn hình hẹp.
+ */
 export function Tabs({ active, onChange }: Props) {
   const buttons = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -80,62 +84,40 @@ export function Tabs({ active, onChange }: Props) {
     <div
       role="tablist"
       aria-label="Chọn công cụ xử lý tài liệu"
-      className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-0.5"
+      className="flex items-stretch gap-1 overflow-x-auto"
     >
       {TAB_LIST.map((tab, index) => {
         const selected = active === tab.key
-        const isFirstOrganize = index === 0
-        const isFirstConvert = index > 0 && TAB_LIST[index - 1].group !== tab.group
         return (
-          <Fragment key={tab.key}>
-            {isFirstOrganize && (
-              <p
-                aria-hidden="true"
-                className="hidden px-2.5 pb-1 pt-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-faint md:block"
-              >
-                Xử lý PDF
-              </p>
-            )}
-            {isFirstConvert && (
-              <p
-                aria-hidden="true"
-                className="hidden px-2.5 pb-1 pt-3.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-faint md:block"
-              >
-                Chuyển đổi
-              </p>
-            )}
-            <button
-              ref={(element) => {
-                buttons.current[index] = element
-              }}
-              type="button"
-              role="tab"
-              id={`tab-${tab.key}`}
-              aria-controls={tab.panel}
-              aria-selected={selected}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => onChange(tab.key)}
-              onKeyDown={(event) => handleKeyDown(event, index)}
-              className={`group flex min-h-11 items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left transition-colors duration-150 ${
-                selected
-                  ? 'bg-accent-soft text-accent'
-                  : 'border border-line bg-surface text-muted hover:bg-surface-hover hover:text-text md:border-transparent md:bg-transparent'
+          <button
+            key={tab.key}
+            ref={(element) => {
+              buttons.current[index] = element
+            }}
+            type="button"
+            role="tab"
+            id={`tab-${tab.key}`}
+            aria-controls={tab.panel}
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(tab.key)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+            className={`relative flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-3 text-[12.5px] transition-colors duration-150 ${
+              selected ? 'font-semibold text-accent' : 'font-medium text-muted hover:text-text'
+            }`}
+          >
+            <span
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] ${
+                selected ? 'bg-accent text-white' : 'text-muted'
               }`}
             >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-150 ${
-                  selected
-                    ? 'bg-accent text-white shadow-[0_1px_3px_rgba(0,113,227,0.35)]'
-                    : 'bg-surface-hover text-muted group-hover:text-text'
-                }`}
-              >
-                {TAB_ICONS[tab.key]}
-              </span>
-              <span className={`truncate text-[12.5px] sm:text-[13px] ${selected ? 'font-semibold text-accent' : 'font-medium text-text'}`}>
-                {tab.label}
-              </span>
-            </button>
-          </Fragment>
+              {TAB_ICONS[tab.key]}
+            </span>
+            {tab.label}
+            {selected && (
+              <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-accent" />
+            )}
+          </button>
         )
       })}
     </div>

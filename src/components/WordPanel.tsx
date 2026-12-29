@@ -11,6 +11,7 @@ import type { IncomingFiles } from '../types'
 import { Dropzone } from './Dropzone'
 import { ExportOptions } from './ExportOptions'
 import { PdfPreviewModal } from './PdfPreviewModal'
+import { PdfStage } from './PdfStage'
 import { RangeInputs } from './RangeInputs'
 import { StickyActionBar } from './StickyActionBar'
 import { StatusLine } from './StatusLine'
@@ -33,6 +34,7 @@ export function WordPanel({ incoming, onFiles, active, exportRef }: Props) {
   const [printHtml, setPrintHtml] = useState('')
   const [previewBytes, setPreviewBytes] = useState<Uint8Array | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [viewPage, setViewPage] = useState(1)
   const lastToken = useRef(0)
   const outputCache = useRef<{ key: string; source: Uint8Array; bytes: Uint8Array } | null>(null)
   const { status, message, run, reset, setMessage } = useAsyncTask()
@@ -129,6 +131,7 @@ export function WordPanel({ incoming, onFiles, active, exportRef }: Props) {
         onFiles={onFiles}
         busy={busy}
         compact={Boolean(file)}
+        steps={['Chọn file .docx', 'Chọn khoảng trang', 'Tải PDF A4']}
       />
 
       {bytes && file && (
@@ -162,7 +165,27 @@ export function WordPanel({ incoming, onFiles, active, exportRef }: Props) {
             </div>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-end justify-between gap-4 md:gap-6">
+          <div className="mt-5 grid gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_340px] md:pb-28">
+            <div className="min-w-0">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Xem trước trang</p>
+              <PdfStage bytes={bytes} page={viewPage} className="w-full" onPageChange={setViewPage} />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setViewPage(n)}
+                    className={`h-11 min-w-11 rounded-control border px-2 text-[11px] tabular transition-colors ${
+                      viewPage === n ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line bg-surface text-muted hover:text-text'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-4">
             <div>
               <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">
                 Khoảng trang cần giữ
@@ -178,13 +201,14 @@ export function WordPanel({ incoming, onFiles, active, exportRef }: Props) {
               />
               {issue && <p className="mt-2 text-[11px] text-danger">{issue}</p>}
             </div>
-          </div>
 
           <p className="mt-6 text-[11px] leading-relaxed text-faint">
             Số trang được tính theo bản PDF A4 sau chuyển đổi — .docx không có trang cố định.
           </p>
 
           <ExportOptions filename={filename} onFilename={setFilename} preset={preset} onPreset={setPreset} />
+            </div>
+          </div>
 
           <StickyActionBar
             busy={busy}

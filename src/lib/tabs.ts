@@ -67,6 +67,6 @@ export const TAB_LIST: TabMeta[] = [
   },
 ]
 
-export const TAB_INFO: Record<TabKey, { label: string; hint: string }> = Object.fromEntries(
-  TAB_LIST.map((t) => [t.key, { label: t.label, hint: t.hint }]),
-) as Record<TabKey, { label: string; hint: string }>
+export const TAB_INFO: Record<TabKey, { label: string; hint: string; group: TabMeta['group'] }> = Object.fromEntries(
+  TAB_LIST.map((t) => [t.key, { label: t.label, hint: t.hint, group: t.group }]),
+) as Record<TabKey, { label: string; hint: string; group: TabMeta['group'] }>

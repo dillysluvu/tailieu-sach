@@ -12,6 +12,7 @@ import type { IncomingFiles } from '../types'
 import { Dropzone } from './Dropzone'
 import { ExportOptions } from './ExportOptions'
 import { PdfPreviewModal } from './PdfPreviewModal'
+import { PdfStage } from './PdfStage'
 import { PdfRowItem } from './PdfRowItem'
 import { StickyActionBar } from './StickyActionBar'
 import { StatusLine } from './StatusLine'
@@ -29,6 +30,8 @@ export function PdfMergerPanel({ incoming, onFiles, active, exportRef }: Props) 
   const [dragging, setDragging] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [previewBytes, setPreviewBytes] = useState<Uint8Array | null>(null)
+  const [mergedBytes, setMergedBytes] = useState<Uint8Array | null>(null)
+  const [viewPage, setViewPage] = useState(1)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [filename, setFilename] = useState('')
   const [preset, setPreset] = useState<PagePreset>('all')
@@ -61,6 +64,28 @@ export function PdfMergerPanel({ incoming, onFiles, active, exportRef }: Props) 
     outputCache.current = { key: signature, bytes }
     return bytes
   }, [getCache, outputRows, reverseSecond, signature, useInterleave])
+
+  // Dựng bản gộp để xem trước trực tiếp (debounce nhẹ, bỏ qua khi dữ liệu chưa hợp lệ).
+  useEffect(() => {
+    if (!rows.length || invalid || tooMany) {
+      setMergedBytes(null)
+      return
+    }
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void buildOutput()
+        .then((bytes) => {
+          if (!cancelled) setMergedBytes(bytes)
+        })
+        .catch(() => {
+          if (!cancelled) setMergedBytes(null)
+        })
+    }, 350)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [buildOutput, invalid, rows.length, tooMany])
 
   const validate = useCallback(() => {
     if (!rows.length) throw new Error('Hãy kéo ít nhất một file PDF.')
@@ -107,6 +132,7 @@ export function PdfMergerPanel({ incoming, onFiles, active, exportRef }: Props) 
         onFiles={onFiles}
         busy={status === 'running'}
         compact={rows.length > 0}
+        steps={['Chọn nhiều PDF', 'Chọn khoảng trang & thứ tự', 'Ghép và tải PDF']}
       />
 
       <p className="sr-only" aria-live="polite">
@@ -139,6 +165,27 @@ export function PdfMergerPanel({ incoming, onFiles, active, exportRef }: Props) 
             />
           </div>
 
+          <div className="mt-3 grid gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_360px] md:pb-28">
+            <div className="min-w-0">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Xem trước bản gộp</p>
+              <PdfStage bytes={mergedBytes} page={viewPage} className="w-full" onPageChange={setViewPage} />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {Array.from({ length: Math.min(total, 60) }, (_, i) => i + 1).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setViewPage(n)}
+                    className={`h-11 min-w-11 rounded-control border px-2 text-[11px] tabular transition-colors ${
+                      viewPage === n ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line bg-surface text-muted hover:text-text'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="min-w-0">
           <ul className="mt-1">
             <AnimatePresence initial={false}>
               {rows.map((row) => (
@@ -207,6 +254,8 @@ export function PdfMergerPanel({ incoming, onFiles, active, exportRef }: Props) 
           )}
 
           <ExportOptions filename={filename} onFilename={setFilename} preset={preset} onPreset={setPreset} />
+            </div>
+          </div>
 
           <StickyActionBar
             busy={status === 'running'}

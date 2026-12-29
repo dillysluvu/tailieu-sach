@@ -1,4 +1,6 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { loadPdfjs } from './pdfjs'
+import { recognizeImage, type OcrLanguage } from './ocrOffline'
 
 export type SubjectPreset = 'math' | 'literature' | 'general'
 export type ConvertMode = 'ai' | 'offline'
@@ -16,6 +18,19 @@ export type AiServerStatus = {
 
 export function normalizeLatexForDocx(markdown: string): string {
   return markdown
+    .split('\n')
+    .map((line) => {
+      const isTable = line.trimStart().startsWith('|')
+      return line
+        .replace(/<br\s*\/?>/gi, isTable ? ' · ' : '  \n')
+        .replace(/&emsp;|&#8195;/gi, '\u2003')
+        .replace(/&ensp;|&#8194;/gi, '\u2002')
+        .replace(/&nbsp;|&#160;/gi, ' ')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&amp;/gi, '&')
+    })
+    .join('\n')
     .replace(/\\\[([\s\S]*?)\\\]/g, (_match, expr: string) => `\n$$\n${expr.trim()}\n$$\n`)
     .replace(/\\\((.+?)\\\)/g, (_match, expr: string) => `$${expr.trim()}$`)
 }
@@ -402,7 +417,10 @@ export async function convertOfflineToDocx(
   pdfBytes: Uint8Array,
   pages: number[],
   onProgress?: (label: string) => void,
+  options?: { ocr?: boolean; ocrLang?: OcrLanguage },
 ): Promise<PdfToWordResult> {
+  const ocrEnabled = options?.ocr !== false
+  const ocrLang: OcrLanguage = options?.ocrLang ?? 'vie+eng'
   const pdfjs = await loadPdfjs()
   const loadingTask = pdfjs.getDocument({ data: pdfBytes.slice() })
   const doc = await loadingTask.promise
@@ -464,7 +482,33 @@ export async function convertOfflineToDocx(
           const imgBytes = new Uint8Array(await blob.arrayBuffer())
           const drawW = 460
           const drawH = Math.max(120, Math.round((drawW * canvas.height) / canvas.width))
-          allBlocks.push({ kind: 'image', bytes: imgBytes, width: drawW, height: drawH, pageNumber })
+
+          // OCR offline: nhận diện chữ trên máy để Word có văn bản sửa được.
+          let ocrText = ''
+          if (ocrEnabled) {
+            try {
+              onProgress?.(`Trang ${pageNumber}: nhận diện chữ trên máy (OCR)…`)
+              ocrText = await recognizeImage(canvas, ocrLang, onProgress)
+            } catch {
+              ocrText = ''
+            }
+          }
+
+          if (ocrText.trim()) {
+            const lines = ocrText.split('\n').map((l) => l.trim()).filter(Boolean)
+            for (const line of lines) {
+              allBlocks.push({
+                kind: 'paragraph',
+                spans: [{ text: line, bold: false, italic: false }],
+                alignCenter: false,
+                fontSizePt: 12,
+              })
+            }
+            // Vẫn giữ ảnh gốc sau phần chữ để không mất hình vẽ/công thức.
+            allBlocks.push({ kind: 'image', bytes: imgBytes, width: drawW, height: drawH, pageNumber })
+          } else {
+            allBlocks.push({ kind: 'image', bytes: imgBytes, width: drawW, height: drawH, pageNumber })
+          }
         }
         canvas.width = 0
         canvas.height = 0
@@ -489,7 +533,7 @@ export async function convertOfflineToDocx(
         })
         .filter((l) => l.segments.length > 0)
 
-      let tableRows: string[][] = []
+      const pendingRows: LineBlock[] = []
       let currentPara: { spans: StyledSpan[]; alignCenter: boolean; fontSizePt: number } | null = null
       let prevY: number | null = null
       let prevHeight = bodyHeight
@@ -509,27 +553,40 @@ export async function convertOfflineToDocx(
         currentPara = null
       }
 
-      const flushTable = () => {
-        if (!tableRows.length) return
-        allBlocks.push({
-          kind: 'table',
-          rows: tableRows,
-          borderless: isBorderlessGrid(tableRows),
-        })
-        tableRows = []
+      const flushPendingRows = () => {
+        if (!pendingRows.length) return
+        flushParagraph()
+        if (pendingRows.length >= 2) {
+          const rows = pendingRows.map((row) => row.segments.map((seg) => seg.plain))
+          allBlocks.push({ kind: 'table', rows, borderless: isBorderlessGrid(rows) })
+        } else {
+          const only = pendingRows[0]
+          const spans: StyledSpan[] = []
+          only.segments.forEach((segment, index) => {
+            if (index > 0) spans.push({ text: '   ', bold: false, italic: false })
+            spans.push(...segment.spans)
+          })
+          allBlocks.push({
+            kind: 'paragraph',
+            spans: mergeAdjacentSpans(spans),
+            alignCenter: false,
+            fontSizePt: only.height >= bodyHeight * 1.22 ? Math.min(18, Math.max(14, Math.round(only.height * 1.1))) : 13,
+          })
+        }
+        const lastRow = pendingRows[pendingRows.length - 1]
+        prevY = lastRow.y
+        prevHeight = lastRow.height
+        prevRight = lastRow.right
+        pendingRows.length = 0
       }
 
       for (const line of lines) {
         if (line.segments.length >= 2 && line.segments.length <= 5) {
-          flushParagraph()
-          tableRows.push(line.segments.map((seg) => seg.plain))
-          prevY = line.y
-          prevHeight = line.height
-          prevRight = line.right
+          pendingRows.push(line)
           continue
         }
 
-        flushTable()
+        flushPendingRows()
 
         const seg = line.segments[0]
         const lineText = seg.plain
@@ -564,7 +621,7 @@ export async function convertOfflineToDocx(
         prevRight = line.right
       }
 
-      flushTable()
+      flushPendingRows()
       flushParagraph()
     }
   } finally {
@@ -577,9 +634,70 @@ export async function convertOfflineToDocx(
   return { markdown, docxBytes, pageCount: pages.length }
 }
 
+/**
+ * markdown-docx (KaTeX MathML → OMML) làm mất chữ gốc của \vec / \overrightarrow.
+ * Thay bằng placeholder rồi vá XML thành OMML groupChr để Word giữ đủ ký tự + mũi tên vectơ.
+ */
+function prepareVectorLatexForDocx(markdown: string): { markdown: string; vectors: string[] } {
+  const vectors: string[] = []
+  const next = markdown.replace(/\\(?:vec|overrightarrow)\s*\{([^{}]+)\}/g, (match, rawBase: string) => {
+    const base = rawBase.trim()
+    if (!/^[\p{L}\p{N}'’.]+$/u.test(base)) return match
+    const index = vectors.length
+    vectors.push(base)
+    return `\\text{@@VEC${index}@@}`
+  })
+  return { markdown: next, vectors }
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function vectorOmml(base: string): string {
+  return `<m:groupChr><m:groupChrPr><m:chr m:val="→"/><m:pos m:val="top"/><m:vertJc m:val="bot"/></m:groupChrPr><m:e><m:r><m:t xml:space="preserve">${escapeXml(base)}</m:t></m:r></m:e></m:groupChr>`
+}
+
+function patchVectorPlaceholders(docxBytes: Uint8Array, vectors: string[]): Uint8Array {
+  if (!vectors.length) return docxBytes
+  try {
+    const files = unzipSync(docxBytes)
+    let modified = false
+    for (const name of Object.keys(files)) {
+      if (!/^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/i.test(name)) continue
+      let xml = strFromU8(files[name])
+      let changed = false
+      vectors.forEach((base, index) => {
+        const token = `@@VEC${index}@@`
+        if (!xml.includes(token)) return
+        const runRe = new RegExp(
+          `<m:r(?:\\s[^>]*)?>(?:(?!<\\/m:r>)[\\s\\S])*?${token}(?:(?!<\\/m:r>)[\\s\\S])*?<\\/m:r>`,
+        )
+        if (runRe.test(xml)) {
+          xml = xml.replace(runRe, () => vectorOmml(base))
+        } else {
+          xml = xml.replaceAll(token, escapeXml(base) + '→')
+        }
+        changed = true
+      })
+      if (changed) {
+        files[name] = strToU8(xml)
+        modified = true
+      }
+    }
+    return modified ? zipSync(files) : docxBytes
+  } catch {
+    return docxBytes
+  }
+}
+
 export async function markdownToDocxBytes(markdown: string): Promise<Uint8Array> {
   const { default: markdownDocx, Packer } = await import('markdown-docx')
-  const normalized = normalizeLatexForDocx(markdown)
+  const { markdown: normalized, vectors } = prepareVectorLatexForDocx(normalizeLatexForDocx(markdown))
   const doc = await markdownDocx(normalized, {
     ignoreImage: true,
     math: {
@@ -598,7 +716,67 @@ export async function markdownToDocxBytes(markdown: string): Promise<Uint8Array>
     },
   })
   const blob = await Packer.toBlob(doc)
-  return new Uint8Array(await blob.arrayBuffer())
+  return patchVectorPlaceholders(new Uint8Array(await blob.arrayBuffer()), vectors)
+}
+
+class AiRequestError extends Error {
+  canSplit: boolean
+
+  constructor(message: string, canSplit: boolean) {
+    super(message)
+    this.canSplit = canSplit
+  }
+}
+
+async function requestAiMarkdown(
+  batch: string[],
+  options: { subject: SubjectPreset; pin: string; geminiKey?: string },
+): Promise<string> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 100_000)
+  try {
+    let response: Response
+    let data: { markdown?: string; error?: string } = {}
+    try {
+      response = await fetch('/api/pdf-to-word', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options.pin ? { 'x-access-pin': options.pin } : {}),
+          ...(options.geminiKey ? { 'x-gemini-key': options.geminiKey } : {}),
+        },
+        body: JSON.stringify({
+          images: batch,
+          subject: options.subject,
+        }),
+        signal: controller.signal,
+      })
+      data = (await response.json().catch(() => ({}))) as typeof data
+    } catch (error) {
+      const aborted = error instanceof DOMException && error.name === 'AbortError'
+      throw new AiRequestError(
+        aborted
+          ? 'AI phản hồi quá lâu. Hãy thử lại hoặc chọn ít trang hơn.'
+          : 'Không kết nối được tới máy chủ AI. Kiểm tra mạng hoặc chuyển sang chế độ Nhanh trên máy (Offline).',
+        true,
+      )
+    }
+
+    if (!response.ok) {
+      throw new AiRequestError(
+        data.error ||
+          (response.status === 404
+            ? 'Chưa bật API AI trên máy chủ. Bạn có thể chuyển sang chế độ "Nhanh trên máy (Offline)" ở trên.'
+            : `Lỗi kết nối AI (${response.status}).`),
+        response.status >= 500,
+      )
+    }
+    const markdown = data.markdown?.trim() ?? ''
+    if (!markdown) throw new AiRequestError('AI không trả về nội dung cho trang này.', true)
+    return markdown
+  } finally {
+    window.clearTimeout(timer)
+  }
 }
 
 export async function convertWithAi(options: {
@@ -623,6 +801,7 @@ export async function convertWithAi(options: {
     throw new Error('Hãy chọn file PDF hoặc ảnh trang sách trước.')
   }
 
+  const requestOptions = { subject: options.subject, pin: options.pin, geminiKey: options.geminiKey }
   const pageMarkdowns: string[] = []
   const batchSize = 3
   for (let start = 0; start < imagesBase64.length; start += batchSize) {
@@ -635,29 +814,19 @@ export async function convertWithAi(options: {
         : 'AI đang đọc & giữ định dạng tài liệu…',
     )
 
-    const response = await fetch('/api/pdf-to-word', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options.pin ? { 'x-access-pin': options.pin } : {}),
-        ...(options.geminiKey ? { 'x-gemini-key': options.geminiKey } : {}),
-      },
-      body: JSON.stringify({
-        images: batch,
-        subject: options.subject,
-      }),
-    })
-
-    const data = (await response.json().catch(() => ({}))) as { markdown?: string; error?: string }
-    if (!response.ok) {
-      throw new Error(
-        data.error ||
-          (response.status === 404
-            ? 'Chưa bật API AI trên máy chủ. Bạn có thể chuyển sang chế độ "Nhanh trên máy (Offline)" ở trên.'
-            : `Lỗi kết nối AI (${response.status}).`),
-      )
+    try {
+      pageMarkdowns.push(await requestAiMarkdown(batch, requestOptions))
+    } catch (error) {
+      if (!(error instanceof AiRequestError) || !error.canSplit || batch.length <= 1) throw error
+      // Lô nhiều trang bị quá tải/timeout: thử lại từng trang để không mất cả lượt chuyển đổi.
+      const recovered: string[] = []
+      for (let offset = 0; offset < batch.length; offset += 1) {
+        const pageIdx = start + offset + 1
+        options.onProgress?.(`Trang ${pageIdx} gặp lỗi, đang thử lại riêng từng trang…`)
+        recovered.push(await requestAiMarkdown([batch[offset]], requestOptions))
+      }
+      pageMarkdowns.push(...recovered)
     }
-    if (data.markdown) pageMarkdowns.push(data.markdown.trim())
   }
 
   const markdown = normalizeLatexForDocx(pageMarkdowns.join('\n\n'))

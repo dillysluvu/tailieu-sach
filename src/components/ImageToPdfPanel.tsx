@@ -27,6 +27,7 @@ export function ImageToPdfPanel({ incoming, onFiles, active, exportRef }: Props)
   const [quality, setQuality] = useState<ImagePdfQuality>('original')
   const [previewBytes, setPreviewBytes] = useState<Uint8Array | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [viewIndex, setViewIndex] = useState(0)
   const lastToken = useRef(0)
   const outputCache = useRef<{ key: string; bytes: Uint8Array } | null>(null)
   const { status, message, run } = useAsyncTask()
@@ -123,6 +124,7 @@ export function ImageToPdfPanel({ incoming, onFiles, active, exportRef }: Props)
         onFiles={onFiles}
         busy={status === 'running'}
         compact={items.length > 0}
+        steps={['Chọn nhiều ảnh', 'Sắp thứ tự & chất lượng', 'Tải PDF A4']}
       />
 
       {items.length > 0 && (
@@ -143,6 +145,33 @@ export function ImageToPdfPanel({ incoming, onFiles, active, exportRef }: Props)
             </button>
           </div>
 
+          <div className="mt-3 grid gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_340px] md:pb-28">
+            <div className="min-w-0">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Xem trước trang</p>
+              <div className="flex min-h-[240px] items-center justify-center rounded-card border border-line bg-bg p-3">
+                <img
+                  src={items[Math.min(viewIndex, items.length - 1)]?.url}
+                  alt=""
+                  className="max-h-[360px] max-w-full rounded object-contain"
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {items.map((item, index) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setViewIndex(index)}
+                    className={`h-11 min-w-11 rounded-control border px-2 text-[11px] tabular transition-colors ${
+                      viewIndex === index ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line bg-surface text-muted hover:text-text'
+                    }`}
+                  >
+                    {index + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="min-w-0">
           <ul className="mt-1">
             {items.map((item, index) => (
               <li key={item.id} className="flex items-center gap-3 border-b border-line py-3">
@@ -227,6 +256,8 @@ export function ImageToPdfPanel({ incoming, onFiles, active, exportRef }: Props)
           </div>
 
           <ExportOptions filename={filename} onFilename={setFilename} preset={preset} onPreset={setPreset} />
+            </div>
+          </div>
 
           <StickyActionBar
             busy={status === 'running'}

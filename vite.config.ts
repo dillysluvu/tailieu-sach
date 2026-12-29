@@ -1,14 +1,40 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import pdfToWordHandler from './api/pdf-to-word.ts'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const fileEnv = loadEnv(mode, process.cwd(), '')
+  // Tem bản build để đối chiếu bản đang chạy trên trình duyệt.
+  const buildStamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+
+  return {
+  define: {
+    __BUILD_STAMP__: JSON.stringify(buildStamp),
+  },
   plugins: [
     react(),
     tailwindcss(),
+    {
+      name: 'local-pdf-ai-api',
+      apply: 'serve',
+      configureServer(server) {
+        for (const key of ['GEMINI_API_KEY', 'GEMINI_MODEL', 'ACCESS_PIN']) {
+          if (!process.env[key] && fileEnv[key]) process.env[key] = fileEnv[key]
+        }
+        server.middlewares.use('/api/pdf-to-word', (req, res) => {
+          void pdfToWordHandler(req, res).catch(() => {
+            if (!res.headersSent) res.statusCode = 500
+            res.end(JSON.stringify({ error: 'Lỗi máy chủ AI cục bộ.' }))
+          })
+        })
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
+      // Ta tự đăng ký SW trong src/lib/pwaUpdate.ts để chủ động kiểm tra bản mới.
+      injectRegister: false,
       includeAssets: ['favicon.svg', 'og-image.png'],
       manifest: {
         name: 'Tài liệu PDF — Cắt gộp, tách file & chuyển Word',
@@ -29,9 +55,26 @@ export default defineConfig({
         ],
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // Xoá cache của bản build cũ mỗi khi SW mới kích hoạt.
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+        // Không precache asset OCR (~25 MB): chỉ cache khi người dùng bật OCR lần đầu.
         globPatterns: ['**/*.{js,css,html,svg,woff2,mjs}'],
+        globIgnores: ['ocr/**'],
         navigateFallbackDenylist: [/^\/api\//],
+        runtimeCaching: [
+          {
+            urlPattern: /\/ocr\/.*\.(?:js|wasm|gz)$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'ts-ocr-assets',
+              expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
       },
     }),
   ],
@@ -68,4 +111,5 @@ export default defineConfig({
       },
     },
   },
+  }
 })

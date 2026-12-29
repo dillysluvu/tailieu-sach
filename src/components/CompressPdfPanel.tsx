@@ -15,6 +15,7 @@ import { getPdfPageCount } from '../lib/pdf'
 import type { IncomingFiles } from '../types'
 import { Dropzone } from './Dropzone'
 import { PdfPreviewModal } from './PdfPreviewModal'
+import { PdfStage } from './PdfStage'
 import { StickyActionBar } from './StickyActionBar'
 import { StatusLine } from './StatusLine'
 
@@ -47,6 +48,7 @@ export function CompressPdfPanel({ incoming, onFiles, active, exportRef }: Props
   const [filename, setFilename] = useState('')
   const [result, setResult] = useState<CompressPdfResult | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [viewPage, setViewPage] = useState(1)
   const [previewBytes, setPreviewBytes] = useState<Uint8Array | null>(null)
   const lastToken = useRef(0)
   const { status, message, run, reset, setMessage } = useAsyncTask()
@@ -156,6 +158,7 @@ export function CompressPdfPanel({ incoming, onFiles, active, exportRef }: Props
         onFiles={onFiles}
         busy={busy}
         compact={Boolean(file)}
+        steps={['Chọn PDF nặng', 'Chọn mức nén hoặc mốc MB', 'Tải PDF nhẹ hơn']}
       />
 
       {file && bytes && (
@@ -191,7 +194,27 @@ export function CompressPdfPanel({ incoming, onFiles, active, exportRef }: Props
             </div>
           </div>
 
-          <div className="mt-5 space-y-5">
+          <div className="mt-5 grid gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_340px] md:pb-28">
+            <div className="min-w-0">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Xem trước trang</p>
+              <PdfStage bytes={bytes} page={viewPage} className="w-full" onPageChange={setViewPage} />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setViewPage(n)}
+                    className={`h-11 min-w-11 rounded-control border px-2 text-[11px] tabular transition-colors ${
+                      viewPage === n ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line bg-surface text-muted hover:text-text'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-5">
             <div>
               <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Chế độ nén</p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Chế độ nén PDF">
@@ -326,6 +349,7 @@ export function CompressPdfPanel({ incoming, onFiles, active, exportRef }: Props
                 <span className="ml-2 shrink-0 text-[11px] text-faint">.pdf</span>
               </div>
             </label>
+            </div>
           </div>
 
           <StickyActionBar

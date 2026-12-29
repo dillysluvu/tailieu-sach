@@ -10,9 +10,11 @@ type Props = {
   onFiles: (files: File[]) => void
   busy?: boolean
   compact?: boolean
+  /** Quy trình 3 bước riêng cho từng công cụ (hiện ở trạng thái rỗng). */
+  steps?: [string, string, string]
 }
 
-export function Dropzone({ accept, multiple, title, hint, onFiles, busy = false, compact = false }: Props) {
+export function Dropzone({ accept, multiple, title, hint, onFiles, busy = false, compact = false, steps }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
   const reduce = useReducedMotion()
@@ -138,25 +140,24 @@ export function Dropzone({ accept, multiple, title, hint, onFiles, busy = false,
 
       {!compact && (
         <div className="mt-4 hidden grid-cols-3 gap-3 md:grid">
-          <div className="rounded-[12px] border border-line bg-group/80 px-3.5 py-3">
-            <p className="text-[12px] font-semibold text-text">Riêng tư trên máy</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-              Xử lý trực tiếp trong trình duyệt, không tải file lên máy chủ.
-            </p>
-          </div>
-          <div className="rounded-[12px] border border-line bg-group/80 px-3.5 py-3">
-            <p className="text-[12px] font-semibold text-text">Hỗ trợ file lớn</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-              Nhận tối đa 500 MB/file, 100 file mỗi lần kéo thả.
-            </p>
-          </div>
-          <div className="rounded-[12px] border border-line bg-group/80 px-3.5 py-3">
-            <p className="text-[12px] font-semibold text-text">Thao tác phím tắt</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-              Nhấn <span className="font-medium text-text">⌘ / Ctrl + Enter</span> để xuất nhanh kết quả.
-            </p>
-          </div>
+          {(steps ?? ['Chọn file', 'Chỉnh tùy chọn', 'Tải kết quả']).map((step, index) => (
+            <div key={step} className="rounded-[8px] border border-line bg-group/80 px-3.5 py-3">
+              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
+                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent-soft text-[9px] font-bold text-accent">
+                  {index + 1}
+                </span>
+                Bước {index + 1}
+              </p>
+              <p className="mt-1 text-[12px] font-medium leading-snug text-text">{step}</p>
+            </div>
+          ))}
         </div>
+      )}
+
+      {!compact && (
+        <p className="mt-3 hidden text-[11px] text-faint md:block">
+          Riêng tư trên máy · tối đa 500 MB/file, 100 file mỗi lần · ⌘ / Ctrl + Enter để xuất nhanh
+        </p>
       )}
     </div>
   )
